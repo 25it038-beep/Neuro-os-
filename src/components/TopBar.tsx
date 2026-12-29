@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Moon, Search, Sliders, Sun } from 'lucide-react';
+import { Lock, Moon, Search, Sliders, Sparkles, Sun } from 'lucide-react';
 import type { OsSettings } from '../types/os';
 import { NeuroLogoMark } from './AppIcons';
 
@@ -8,9 +8,11 @@ interface TopBarProps {
   settings: OsSettings;
   controlOpen: boolean;
   onOpenSpotlight: () => void;
+  onOpenAi: () => void;
   onToggleControlCenter: () => void;
   onToggleTheme: () => void;
   onOpenWelcome: () => void;
+  onLock: () => void;
 }
 
 export function TopBar({
@@ -18,9 +20,11 @@ export function TopBar({
   settings,
   controlOpen,
   onOpenSpotlight,
+  onOpenAi,
   onToggleControlCenter,
   onToggleTheme,
   onOpenWelcome,
+  onLock,
 }: TopBarProps) {
   const [now, setNow] = useState(() => new Date());
 
@@ -56,7 +60,7 @@ export function TopBar({
           aria-label="Open Welcome to Neuro OS"
         >
           <NeuroLogoMark className="h-4 w-4 text-[var(--neuro-accent)]" />
-          <span className="font-semibold tracking-tight">Neuro OS</span>
+          <span className="font-semibold tracking-tight">NEURO OS</span>
         </button>
         {activeWindowTitle && (
           <>
@@ -81,6 +85,15 @@ export function TopBar({
       <div className="flex items-center gap-1 shrink-0">
         <button
           type="button"
+          onClick={onOpenAi}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-slate-900/6 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--neuro-accent)] whitespace-nowrap shrink-0 transition-colors"
+          aria-label="Open NEURO AI Assistant"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-[var(--neuro-accent)]" />
+          <span className="hidden md:inline">NEURO AI</span>
+        </button>
+        <button
+          type="button"
           onClick={onOpenSpotlight}
           className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-slate-900/6 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--neuro-accent)] whitespace-nowrap shrink-0 transition-colors"
           aria-label="Open Spotlight search"
@@ -95,6 +108,15 @@ export function TopBar({
           aria-label={settings.isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {settings.isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+        </button>
+        <button
+          type="button"
+          onClick={onLock}
+          className="inline-flex items-center justify-center rounded-md p-1.5 hover:bg-slate-900/6 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--neuro-accent)] shrink-0 transition-colors"
+          aria-label="Lock desktop"
+          title="Lock desktop"
+        >
+          <Lock className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"

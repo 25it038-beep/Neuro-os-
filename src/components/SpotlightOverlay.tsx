@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, Copy, Search, Zap } from 'lucide-react';
+import { Calculator, Copy, Search, Sparkles, Zap } from 'lucide-react';
 import type { AppId, CatalogItem, OsSettings, WebAppEntry } from '../types/os';
 import { STORE_CATALOG } from '../data/catalog';
 import { evaluateSpotlightMath } from '../utils/osEngine';
@@ -12,6 +12,7 @@ interface SpotlightOverlayProps {
   onClose: () => void;
   onLaunchApp: (appId: AppId) => void;
   onLaunchWebApp: (app: WebAppEntry) => void;
+  onAskAi: (prompt: string) => void;
   onToggleBoost: () => void;
   onToggleTheme: () => void;
   onCopyText: (text: string, source: string) => void;
@@ -32,6 +33,7 @@ export function SpotlightOverlay({
   onClose,
   onLaunchApp,
   onLaunchWebApp,
+  onAskAi,
   onToggleBoost,
   onToggleTheme,
   onCopyText,
@@ -133,6 +135,22 @@ export function SpotlightOverlay({
           }))
       : [];
 
+    const aiEntry: SearchResult[] =
+      q && mathResult === null
+        ? [
+            {
+              key: 'ask-neuro-ai',
+              label: `Ask NEURO AI: "${query.trim()}"`,
+              subtitle: 'NEURO AI Assistant · HS AI Solutions',
+              icon: <Sparkles className="h-4 w-4 text-[var(--neuro-accent)]" />,
+              run: () => {
+                onAskAi(query.trim());
+                onClose();
+              },
+            },
+          ]
+        : [];
+
     const combined = [...appEntries, ...webEntries, ...quickCommands];
     const filtered = q
       ? combined.filter(
@@ -141,13 +159,14 @@ export function SpotlightOverlay({
         )
       : combined.slice(0, 8);
 
-    return [...list, ...filtered, ...storeMatches].slice(0, 10);
+    return [...list, ...filtered, ...storeMatches, ...aiEntry].slice(0, 10);
   }, [
     query,
     mathResult,
     settings.isDark,
     settings.gameBoost,
     webApps,
+    onAskAi,
     onClose,
     onCopyText,
     onLaunchApp,

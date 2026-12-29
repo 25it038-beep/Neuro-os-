@@ -1,4 +1,6 @@
 export type AppId =
+  | 'neuro-ai'
+  | 'neuro-code'
   | 'store'
   | 'settings'
   | 'wallpaper'
@@ -102,7 +104,16 @@ export interface WindowState {
     initialPath?: string;
     storeTab?: StoreCategory;
     fileToOpen?: VirtualFile;
+    aiPrompt?: string;
+    aiDocument?: { name: string; content: string };
   };
+}
+
+export interface NeuroWorkspaceProfile {
+  displayName: string;
+  handle: string;
+  offlineMode: boolean;
+  lastExportAt: string | null;
 }
 
 export interface OsSettings {

@@ -11,6 +11,7 @@ import {
   DEFAULT_ISO_CONFIG,
   DEFAULT_SETTINGS,
   INITIAL_CLIPBOARD,
+  INITIAL_VIRTUAL_FILES,
   KERNEL_PROFILES,
   STORE_CATALOG,
   WALLPAPERS,
@@ -21,21 +22,27 @@ import type {
   CatalogItem,
   ClipboardItem,
   IsoConfig,
+  NeuroWorkspaceProfile,
   OsSettings,
   StarterPack,
   UpdaterState,
+  VirtualFile,
   WallpaperDef,
   WebAppEntry,
   WindowState,
 } from './types/os';
-import { computeBenchmarkMetrics } from './utils/osEngine';
+import { computeBenchmarkMetrics, runTerminalCommand } from './utils/osEngine';
 import type { TerminalCommandResult } from './utils/osEngine';
+import { NEURO_BRAND, type NeuroAiAction, type NeuroAiDesktopContext } from './utils/neuroAi';
 import { APP_META, AppIconTile } from './components/AppIcons';
 import { TopBar } from './components/TopBar';
 import { Dock } from './components/Dock';
 import { WindowFrame } from './components/WindowFrame';
 import { SpotlightOverlay } from './components/SpotlightOverlay';
 import { ControlCenter } from './components/ControlCenter';
+import { LockScreen } from './components/LockScreen';
+import { NeuroAiApp } from './components/apps/NeuroAiApp';
+import { NeuroCodeApp } from './components/apps/NeuroCodeApp';
 import { StoreApp } from './components/apps/StoreApp';
 import { SettingsApp } from './components/apps/SettingsApp';
 import { WallpaperApp } from './components/apps/WallpaperApp';
@@ -50,6 +57,15 @@ import { WelcomeApp } from './components/apps/WelcomeApp';
 import { WebAppViewer } from './components/apps/WebAppViewer';
 
 const STORAGE_KEY = 'neuro-os-state-v1';
+const FILES_STORAGE_KEY = 'neuro-files-v1';
+const PROFILE_STORAGE_KEY = 'neuro-profile-v1';
+
+const DEFAULT_PROFILE: NeuroWorkspaceProfile = {
+  displayName: 'NEURO Operator',
+  handle: 'neuro@hs-ai-solutions',
+  offlineMode: false,
+  lastExportAt: null,
+};
 
 interface PersistedState {
   settings: OsSettings;
@@ -97,7 +113,44 @@ function loadPersisted(): PersistedState {
   };
 }
 
-const DESKTOP_SHORTCUTS: AppId[] = ['files', 'store', 'iso', 'wallpaper', 'bench', 'terminal'];
+function loadStoredFiles(): VirtualFile[] {
+  try {
+    const raw = window.localStorage.getItem(FILES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed as VirtualFile[];
+      }
+    }
+  } catch {
+    // Fall back to default workspace files.
+  }
+  return INITIAL_VIRTUAL_FILES;
+}
+
+function loadStoredProfile(): NeuroWorkspaceProfile {
+  try {
+    const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<NeuroWorkspaceProfile>;
+      return { ...DEFAULT_PROFILE, ...parsed };
+    }
+  } catch {
+    // Fall back to default profile.
+  }
+  return DEFAULT_PROFILE;
+}
+
+const DESKTOP_SHORTCUTS: AppId[] = [
+  'neuro-ai',
+  'neuro-code',
+  'files',
+  'store',
+  'iso',
+  'wallpaper',
+  'bench',
+  'terminal',
+];
 
 export default function App() {
   const initial = useMemo(() => loadPersisted(), []);
@@ -108,11 +161,14 @@ export default function App() {
   const [clipboard, setClipboard] = useState<ClipboardItem[]>(initial.clipboard);
   const [updater, setUpdater] = useState<UpdaterState>(initial.updater);
   const [isoConfig, setIsoConfig] = useState<IsoConfig>(initial.isoConfig);
+  const [files, setFiles] = useState<VirtualFile[]>(() => loadStoredFiles());
+  const [profile, setProfile] = useState<NeuroWorkspaceProfile>(() => loadStoredProfile());
   const [customWallpapers, setCustomWallpapers] = useState<WallpaperDef[]>([]);
 
   const [windows, setWindows] = useState<WindowState[]>([]);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [controlOpen, setControlOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [clockNow, setClockNow] = useState(() => new Date());
 
@@ -161,6 +217,22 @@ export default function App() {
       // Ignore quota errors cleanly.
     }
   }, [settings, installedIds, webApps, clipboard, updater, isoConfig]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FILES_STORAGE_KEY, JSON.stringify(files));
+    } catch {
+      // Ignore quota errors cleanly.
+    }
+  }, [files]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } catch {
+      // Ignore quota errors cleanly.
+    }
+  }, [profile]);
 
   const activeKernel = useMemo(
     () => KERNEL_PROFILES.find((k) => k.id === isoConfig.kernelId) ?? KERNEL_PROFILES[0],
@@ -485,10 +557,123 @@ export default function App() {
     showToast('Restored previous snapshot');
   }, [showToast]);
 
+  const handleSaveFile = useCallback(
+    (fileId: string, content: string) => {
+      const kb = Math.max(1, Math.round(new Blob([content]).size / 1024));
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.id === fileId
+            ? { ...f, content, sizeLabel: `${kb} KB`, modified: 'Just now' }
+            : f
+        )
+      );
+      showToast('Saved changes to workspace');
+    },
+    [showToast]
+  );
+
+  const handleCreateFile = useCallback(
+    (name: string, content: string): string => {
+      const id = `f-user-${Date.now()}`;
+      const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : 'txt';
+      const kb = Math.max(1, Math.round(new Blob([content]).size / 1024));
+      const newFile: VirtualFile = {
+        id,
+        name,
+        folder: 'Documents',
+        kind: 'note',
+        sizeLabel: `${kb} KB`,
+        modified: 'Just now',
+        extension: ext,
+        content,
+      };
+      setFiles((prev) => [newFile, ...prev]);
+      showToast(`Created ${name} in Documents`);
+      return id;
+    },
+    [showToast]
+  );
+
+  const handleAskAi = useCallback(
+    (prompt: string, document?: { name: string; content: string }) => {
+      openWindow('neuro-ai', { aiPrompt: prompt, aiDocument: document });
+    },
+    [openWindow]
+  );
+
+  const handleExportWorkspace = useCallback(() => {
+    const exportedAt = new Date().toLocaleString();
+    const snapshot = {
+      schema: 'neuro-os-workspace-v1',
+      exportedAt,
+      settings,
+      installedIds,
+      webApps,
+      clipboard,
+      isoConfig,
+      files,
+      profile: { ...profile, lastExportAt: exportedAt },
+    };
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'neuro-os-workspace-backup.json';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setProfile((prev) => ({ ...prev, lastExportAt: exportedAt }));
+    showToast('Exported local workspace backup');
+  }, [clipboard, files, installedIds, isoConfig, profile, settings, showToast, webApps]);
+
+  const handleImportWorkspace = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result)) as Record<string, unknown>;
+          if (parsed.schema !== 'neuro-os-workspace-v1') {
+            showToast('Invalid workspace backup file');
+            return;
+          }
+          if (parsed.settings && typeof parsed.settings === 'object') {
+            setSettings({ ...DEFAULT_SETTINGS, ...(parsed.settings as Partial<OsSettings>) });
+          }
+          if (Array.isArray(parsed.installedIds)) {
+            setInstalledIds(parsed.installedIds as string[]);
+          }
+          if (Array.isArray(parsed.webApps)) {
+            setWebApps(parsed.webApps as WebAppEntry[]);
+          }
+          if (Array.isArray(parsed.clipboard)) {
+            setClipboard(parsed.clipboard as ClipboardItem[]);
+          }
+          if (parsed.isoConfig && typeof parsed.isoConfig === 'object') {
+            setIsoConfig({ ...DEFAULT_ISO_CONFIG, ...(parsed.isoConfig as Partial<IsoConfig>) });
+          }
+          if (Array.isArray(parsed.files)) {
+            setFiles(parsed.files as VirtualFile[]);
+          }
+          if (parsed.profile && typeof parsed.profile === 'object') {
+            setProfile({ ...DEFAULT_PROFILE, ...(parsed.profile as Partial<NeuroWorkspaceProfile>) });
+          }
+          showToast('Restored workspace backup');
+        } catch {
+          showToast('Could not parse backup JSON');
+        }
+      };
+      reader.readAsText(file);
+    },
+    [showToast]
+  );
+
   const handleTerminalAction = useCallback(
     (action: NonNullable<TerminalCommandResult['action']>) => {
       if (action.type === 'open-app') {
         openWindow(action.appId);
+      } else if (action.type === 'ask-ai') {
+        handleAskAi(action.prompt);
       } else if (action.type === 'toggle-boost') {
         updateSettings({ gameBoost: action.value, liteMode: action.value ? true : settings.liteMode });
       } else if (action.type === 'toggle-lite') {
@@ -497,7 +682,7 @@ export default function App() {
         showToast('System Doctor completed cleanly');
       }
     },
-    [openWindow, updateSettings, settings.liteMode, showToast]
+    [handleAskAi, openWindow, updateSettings, settings.liteMode, showToast]
   );
 
   const focusedWindow = useMemo(() => {
@@ -512,8 +697,118 @@ export default function App() {
     [settings, windows]
   );
 
+  const aiDesktopContext = useMemo<NeuroAiDesktopContext>(
+    () => ({
+      version: updater.currentVersion,
+      kernelVersion: activeKernel.version,
+      isDark: settings.isDark,
+      accent: settings.accent,
+      glassEnabled: settings.glassEnabled,
+      liteMode: settings.liteMode,
+      gameBoost: settings.gameBoost,
+      hardwareTier: settings.hardwareTier,
+      openApps: windows.filter((w) => !w.minimized).map((w) => w.title),
+      installedCount: installedIds.length,
+      fileNames: files.map((f) => f.name),
+    }),
+    [activeKernel.version, files, installedIds.length, settings, updater.currentVersion, windows]
+  );
+
+  const handleExecuteAiAction = useCallback(
+    (action: NeuroAiAction) => {
+      switch (action.type) {
+        case 'open-app':
+          openWindow(action.appId);
+          break;
+        case 'set-theme':
+          setThemeExplicit(action.isDark);
+          showToast(`NEURO AI switched to ${action.isDark ? 'Dark' : 'Light'} Mode`);
+          break;
+        case 'set-lite-mode':
+          updateSettings({ liteMode: action.enabled, glassEnabled: !action.enabled });
+          showToast(`NEURO AI ${action.enabled ? 'enabled' : 'disabled'} Lite Mode`);
+          break;
+        case 'set-game-boost':
+          updateSettings({
+            gameBoost: action.enabled,
+            liteMode: action.enabled ? true : settings.liteMode,
+          });
+          showToast(`NEURO AI ${action.enabled ? 'enabled' : 'disabled'} Game Boost`);
+          break;
+        case 'create-note': {
+          const id = handleCreateFile(action.filename, action.content);
+          const created = {
+            id,
+            name: action.filename,
+            folder: 'Documents' as const,
+            kind: 'note' as const,
+            sizeLabel: '1 KB',
+            modified: 'Just now',
+            content: action.content,
+          };
+          openWindow('neuro-code', { fileToOpen: created });
+          break;
+        }
+        case 'run-terminal': {
+          const res = runTerminalCommand(action.command, {
+            settings,
+            updater,
+            installedCount: installedIds.length,
+            openWindowCount: windows.filter((w) => !w.minimized).length,
+            metrics,
+            kernelVersion: activeKernel.version,
+          });
+          if (res.action && res.action.type !== 'ask-ai') {
+            handleTerminalAction(res.action);
+          } else {
+            showToast(`NEURO AI ran: ${action.command}`);
+          }
+          break;
+        }
+        case 'none':
+          break;
+      }
+    },
+    [
+      activeKernel.version,
+      handleCreateFile,
+      handleTerminalAction,
+      installedIds.length,
+      metrics,
+      openWindow,
+      setThemeExplicit,
+      settings,
+      showToast,
+      updateSettings,
+      updater,
+      windows,
+    ]
+  );
+
   const renderWindowBody = (win: WindowState) => {
     switch (win.appId) {
+      case 'neuro-ai':
+        return (
+          <NeuroAiApp
+            context={aiDesktopContext}
+            files={files}
+            offlineMode={profile.offlineMode}
+            initialPrompt={win.payload?.aiPrompt}
+            initialDocument={win.payload?.aiDocument}
+            onExecuteAction={handleExecuteAiAction}
+          />
+        );
+      case 'neuro-code':
+        return (
+          <NeuroCodeApp
+            files={files}
+            initialFileId={win.payload?.fileToOpen?.id}
+            onSaveFile={handleSaveFile}
+            onCreateFile={handleCreateFile}
+            onAskAi={handleAskAi}
+            onCopy={(txt) => copyToClipboard(txt, 'NEURO Code IDE')}
+          />
+        );
       case 'store':
         return (
           <StoreApp
@@ -540,7 +835,13 @@ export default function App() {
           <SettingsApp
             settings={settings}
             activeWallpaper={activeWallpaper}
+            version={updater.currentVersion}
+            kernelVersion={activeKernel.version}
+            profile={profile}
             onUpdateSettings={updateSettings}
+            onUpdateProfile={(patch) => setProfile((prev) => ({ ...prev, ...patch }))}
+            onExportWorkspace={handleExportWorkspace}
+            onImportWorkspace={handleImportWorkspace}
             onToggleTheme={toggleTheme}
           />
         );
@@ -626,7 +927,15 @@ export default function App() {
       case 'files':
         return (
           <FilesApp
+            files={files}
             onLaunchNotice={(engine, message) => showToast(`${engine}: ${message}`)}
+            onEditInCode={(file) => openWindow('neuro-code', { fileToOpen: file })}
+            onAnalyzeWithAi={(file) =>
+              handleAskAi(
+                `Summarize and explain ${file.name}.`,
+                file.content ? { name: file.name, content: file.content } : undefined
+              )
+            }
           />
         );
       case 'welcome':
@@ -688,15 +997,17 @@ export default function App() {
         settings={settings}
         controlOpen={controlOpen}
         onOpenSpotlight={() => setSpotlightOpen(true)}
+        onOpenAi={() => openWindow('neuro-ai')}
         onToggleControlCenter={() => setControlOpen((prev) => !prev)}
         onToggleTheme={toggleTheme}
         onOpenWelcome={() => openWindow('welcome')}
+        onLock={() => setLocked(true)}
       />
 
       {/* Desktop Canvas */}
       <main
         className="relative z-10 flex-1 overflow-hidden"
-        aria-label="Neuro OS Desktop"
+        aria-label="NEURO OS Desktop"
       >
         {/* Ambient Desktop Clock & Quick Spotlight Entry */}
         <div
@@ -722,24 +1033,31 @@ export default function App() {
           >
             {heroDate}
           </div>
+          <div
+            className={`mt-1.5 text-xs font-medium tracking-wide ${
+              isDarkWallpaper ? 'text-sky-200/85' : 'text-slate-600'
+            }`}
+          >
+            {NEURO_BRAND.company} · {NEURO_BRAND.tagline}
+          </div>
 
           <button
             type="button"
             onClick={() => setSpotlightOpen(true)}
-            className={`pointer-events-auto mt-6 inline-flex items-center gap-2.5 rounded-full px-5 py-2.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--neuro-accent)] shadow-sm ${
+            className={`pointer-events-auto mt-5 inline-flex items-center gap-2.5 rounded-full px-5 py-2.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--neuro-accent)] shadow-sm ${
               settings.glassEnabled && !settings.liteMode
                 ? 'glass-surface bg-white/70 dark:bg-slate-900/65 text-slate-800 dark:text-slate-100 border border-white/60 dark:border-white/15 hover:bg-white/85 dark:hover:bg-slate-900/80'
                 : 'lite-surface bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700'
             }`}
           >
             <Search className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            <span>Search Neuro OS</span>
+            <span>Search NEURO OS</span>
             <span className="text-slate-400 dark:text-slate-500">· Alt+Space</span>
           </button>
         </div>
 
         {/* Left Desktop Shortcuts */}
-        <div className="absolute left-5 top-5 hidden sm:flex flex-col gap-3">
+        <div className="absolute left-4 top-4 hidden sm:flex flex-col flex-wrap content-start gap-x-2 gap-y-2 max-h-[calc(100vh-148px)]">
           {DESKTOP_SHORTCUTS.map((appId) => {
             const meta = APP_META[appId];
             return (
@@ -811,6 +1129,7 @@ export default function App() {
         onUpdateSettings={updateSettings}
         onToggleTheme={toggleTheme}
         onOpenApp={(appId) => openWindow(appId)}
+        onLock={() => setLocked(true)}
       />
 
       <SpotlightOverlay
@@ -820,6 +1139,7 @@ export default function App() {
         onClose={() => setSpotlightOpen(false)}
         onLaunchApp={(appId) => openWindow(appId)}
         onLaunchWebApp={openWebApp}
+        onAskAi={handleAskAi}
         onToggleBoost={() =>
           updateSettings({
             gameBoost: !settings.gameBoost,
@@ -828,6 +1148,13 @@ export default function App() {
         }
         onToggleTheme={toggleTheme}
         onCopyText={copyToClipboard}
+      />
+
+      <LockScreen
+        locked={locked}
+        displayName={profile.displayName}
+        wallpaper={activeWallpaper}
+        onUnlock={() => setLocked(false)}
       />
 
       {/* Bottom Application Dock */}

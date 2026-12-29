@@ -28,6 +28,8 @@ export interface TerminalCommandResult {
     | {
         type: 'open-app';
         appId:
+          | 'neuro-ai'
+          | 'neuro-code'
           | 'store'
           | 'wallpaper'
           | 'webapps'
@@ -39,6 +41,7 @@ export interface TerminalCommandResult {
           | 'iso'
           | 'welcome';
       }
+    | { type: 'ask-ai'; prompt: string }
     | { type: 'toggle-lite'; value: boolean }
     | { type: 'toggle-boost'; value: boolean }
     | { type: 'doctor-fix' };
@@ -313,6 +316,8 @@ export function runTerminalCommand(
     return {
       lines: [
         'Neuro OS CLI — available commands:',
+        '  neuro ai <prompt>       Ask NEURO AI assistant (server-side Gemini)',
+        '  neuro code              Open NEURO Code IDE',
         '  neuro status            Show active layers, kernel & RAM usage',
         '  neuro kernel            Show active Linux kernel branch & tuning',
         '  neuro iso               Open ISO Builder (Linux kernel + all apps)',
@@ -360,6 +365,7 @@ export function runTerminalCommand(
     return {
       lines: [
         `Neuro OS ${context.updater.currentVersion} by HS AI Solutions (Debian 13 Trixie / Wayland)`,
+        `Tagline       : Intelligence That Powers Possibility.`,
         `Edition       : USB-Only Live (Persistent-ready)`,
         `Hardware Tier : ${context.metrics.tierLabel}`,
         `Appearance    : ${context.settings.isDark ? 'Dark' : 'Light'} (${context.settings.accent})`,
@@ -373,10 +379,29 @@ export function runTerminalCommand(
 
   if (cmd === 'neuro') {
     switch (sub) {
+      case 'ai': {
+        const prompt = parts.slice(2).join(' ').trim();
+        if (!prompt) {
+          return {
+            lines: ['Opening NEURO AI Assistant...'],
+            action: { type: 'open-app', appId: 'neuro-ai' },
+          };
+        }
+        return {
+          lines: [`Sending to NEURO AI: "${prompt}"`],
+          action: { type: 'ask-ai', prompt },
+        };
+      }
+      case 'code':
+        return {
+          lines: ['Opening NEURO Code IDE...'],
+          action: { type: 'open-app', appId: 'neuro-code' },
+        };
       case 'status':
         return {
           lines: [
             `Neuro OS ${context.updater.currentVersion} by HS AI Solutions · Tier: ${context.metrics.tierLabel}`,
+            `Tagline: Intelligence That Powers Possibility.`,
             `RAM: ${context.metrics.osUsedMb} MB used (${context.metrics.savedPercent}% less than Windows 11 baseline)`,
             `Liquid Glass: ${context.settings.glassEnabled && !context.settings.liteMode ? 'Enabled' : 'Paused (Lite Mode)'}`,
             `Game Boost: ${context.settings.gameBoost ? 'Active' : 'Off'}`,

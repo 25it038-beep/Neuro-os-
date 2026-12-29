@@ -1,18 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import {
   Archive,
+  FileCode2,
   FileText,
   Folder,
   Image as ImageIcon,
   Package,
   Play,
+  Sparkles,
 } from 'lucide-react';
 import type { VirtualFile } from '../../types/os';
-import { INITIAL_VIRTUAL_FILES } from '../../data/catalog';
 import { resolveCompatLaunch } from '../../utils/osEngine';
 
 interface FilesAppProps {
+  files: VirtualFile[];
   onLaunchNotice: (title: string, message: string) => void;
+  onEditInCode: (file: VirtualFile) => void;
+  onAnalyzeWithAi: (file: VirtualFile) => void;
 }
 
 type FolderName = VirtualFile['folder'];
@@ -31,17 +35,27 @@ function FileIcon({ kind }: { kind: VirtualFile['kind'] }) {
   }
 }
 
-export function FilesApp({ onLaunchNotice }: FilesAppProps) {
+export function FilesApp({
+  files,
+  onLaunchNotice,
+  onEditInCode,
+  onAnalyzeWithAi,
+}: FilesAppProps) {
   const [activeFolder, setActiveFolder] = useState<FolderName>('Downloads');
-  const [selectedFile, setSelectedFile] = useState<VirtualFile | null>(
-    INITIAL_VIRTUAL_FILES.find((f) => f.folder === 'Downloads') ?? null
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(
+    files.find((f) => f.folder === 'Downloads')?.id ?? null
   );
   const [launchedEngineNote, setLaunchedEngineNote] = useState<string | null>(null);
 
   const visibleFiles = useMemo(() => {
-    if (activeFolder === 'Home') return INITIAL_VIRTUAL_FILES;
-    return INITIAL_VIRTUAL_FILES.filter((f) => f.folder === activeFolder);
-  }, [activeFolder]);
+    if (activeFolder === 'Home') return files;
+    return files.filter((f) => f.folder === activeFolder);
+  }, [activeFolder, files]);
+
+  const selectedFile = useMemo(
+    () => files.find((f) => f.id === selectedFileId) ?? visibleFiles[0] ?? null,
+    [files, selectedFileId, visibleFiles]
+  );
 
   const compatInfo = selectedFile ? resolveCompatLaunch(selectedFile.name) : null;
 
@@ -66,9 +80,9 @@ export function FilesApp({ onLaunchNotice }: FilesAppProps) {
               setLaunchedEngineNote(null);
               const first =
                 folder === 'Home'
-                  ? INITIAL_VIRTUAL_FILES[0]
-                  : INITIAL_VIRTUAL_FILES.find((f) => f.folder === folder) ?? null;
-              setSelectedFile(first);
+                  ? files[0]
+                  : files.find((f) => f.folder === folder) ?? null;
+              setSelectedFileId(first?.id ?? null);
             }}
             className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeFolder === folder
@@ -99,7 +113,7 @@ export function FilesApp({ onLaunchNotice }: FilesAppProps) {
                   key={file.id}
                   type="button"
                   onClick={() => {
-                    setSelectedFile(file);
+                    setSelectedFileId(file.id);
                     setLaunchedEngineNote(null);
                   }}
                   onDoubleClick={() => handleOpenFile(file)}
@@ -174,6 +188,27 @@ export function FilesApp({ onLaunchNotice }: FilesAppProps) {
                 <Play className="h-3.5 w-3.5" />
                 {compatInfo.actionLabel}
               </button>
+
+              {selectedFile.content && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onEditInCode(selectedFile)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/14 px-2.5 py-1.5 text-[11px] font-medium hover:bg-slate-900/5 dark:hover:bg-white/8 transition-colors"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5" />
+                    Code IDE
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAnalyzeWithAi(selectedFile)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--neuro-accent)]/35 bg-[var(--neuro-accent-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--neuro-accent)] hover:opacity-90 transition-opacity"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Analyze AI
+                  </button>
+                </div>
+              )}
 
               {launchedEngineNote && (
                 <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-[11.5px] font-medium text-emerald-700 dark:text-emerald-300 leading-relaxed">

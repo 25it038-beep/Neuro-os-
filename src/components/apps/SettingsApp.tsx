@@ -1,12 +1,20 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { Download, Upload } from 'lucide-react';
 import { ACCENTS } from '../../data/catalog';
-import type { HardwareTier, OsSettings, WallpaperDef } from '../../types/os';
+import type { HardwareTier, NeuroWorkspaceProfile, OsSettings, WallpaperDef } from '../../types/os';
+import { NEURO_BRAND } from '../../utils/neuroAi';
 import { getTierMeta } from '../../utils/osEngine';
 
 interface SettingsAppProps {
   settings: OsSettings;
   activeWallpaper: WallpaperDef;
+  version: string;
+  kernelVersion: string;
+  profile: NeuroWorkspaceProfile;
   onUpdateSettings: (patch: Partial<OsSettings>) => void;
+  onUpdateProfile: (patch: Partial<NeuroWorkspaceProfile>) => void;
+  onExportWorkspace: () => void;
+  onImportWorkspace: (file: File) => void;
   onToggleTheme: () => void;
 }
 
@@ -15,10 +23,17 @@ const TIERS: HardwareTier[] = ['ultra', 'balanced', 'legacy-gpu', 'feather'];
 export function SettingsApp({
   settings,
   activeWallpaper,
+  version,
+  kernelVersion,
+  profile,
   onUpdateSettings,
+  onUpdateProfile,
+  onExportWorkspace,
+  onImportWorkspace,
   onToggleTheme,
 }: SettingsAppProps) {
   const tierMeta = getTierMeta(settings.hardwareTier);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const toggleRow = (
     id: string,
@@ -74,7 +89,7 @@ export function SettingsApp({
               : 'bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100'
           }`}
         >
-          <span>Neuro OS</span>
+          <span>NEURO OS</span>
           <span className="tabular-nums">
             {settings.isDark ? 'Dark' : 'Light'} · {settings.accent}
           </span>
@@ -254,6 +269,100 @@ export function SettingsApp({
             </button>
           ))}
         </div>
+      </section>
+
+      {/* HS AI Solutions Local Workspace & Offline-Safe Backup */}
+      <section className="space-y-3 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.03] p-4">
+        <div className="space-y-0.5">
+          <h3 className="text-sm font-semibold">HS AI Workspace &amp; Offline Mode</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Local-first profile stored in your browser. Export or restore a JSON snapshot anytime without a cloud account.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="space-y-1 text-xs">
+            <span className="font-medium text-slate-700 dark:text-slate-200">Display Name</span>
+            <input
+              type="text"
+              value={profile.displayName}
+              onChange={(e) => onUpdateProfile({ displayName: e.target.value.slice(0, 48) })}
+              className="w-full rounded-lg border border-slate-200 dark:border-white/12 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--neuro-accent)]"
+            />
+          </label>
+          <label className="space-y-1 text-xs">
+            <span className="font-medium text-slate-700 dark:text-slate-200">Workspace Handle</span>
+            <input
+              type="text"
+              value={profile.handle}
+              onChange={(e) => onUpdateProfile({ handle: e.target.value.slice(0, 48) })}
+              className="w-full rounded-lg border border-slate-200 dark:border-white/12 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--neuro-accent)]"
+            />
+          </label>
+        </div>
+
+        {toggleRow(
+          'sw-offline-mode',
+          'Offline-Safe Mode',
+          'Keep desktop, Files, and Code IDE strictly local and pause NEURO AI network calls.',
+          profile.offlineMode,
+          (next) => onUpdateProfile({ offlineMode: next })
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            {profile.lastExportAt
+              ? `Last local backup: ${profile.lastExportAt}`
+              : 'No local backup exported yet'}
+          </span>
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onImportWorkspace(file);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/14 px-3 py-1.5 text-xs font-medium hover:bg-slate-900/5 dark:hover:bg-white/8 transition-colors"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import Backup
+            </button>
+            <button
+              type="button"
+              onClick={onExportWorkspace}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--neuro-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition-opacity"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Backup
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* About NEURO OS */}
+      <section className="space-y-2 rounded-xl border border-slate-200/80 dark:border-white/10 p-4 text-xs">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-sm font-semibold">About {NEURO_BRAND.productName}</h3>
+          <span className="font-mono-tabular text-slate-500 dark:text-slate-400">v{version}</span>
+        </div>
+        <p className="font-medium text-[var(--neuro-accent)]">
+          {NEURO_BRAND.company} · {NEURO_BRAND.tagline}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-slate-600 dark:text-slate-300">
+          <div>Kernel profile: <span className="font-mono-tabular">{kernelVersion}</span></div>
+          <div>Edition: USB-Only Live (Debian 13 base)</div>
+        </div>
+        <p className="pt-2 border-t border-slate-200/70 dark:border-white/8 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+          Underlying desktop compatibility runtime attribution: MIT License, Copyright (c) 2026 GleamOS Contributors. Rebranded and extended as {NEURO_BRAND.productName} by {NEURO_BRAND.company}.
+        </p>
       </section>
     </div>
   );

@@ -569,7 +569,7 @@ export const INITIAL_VIRTUAL_FILES: VirtualFile[] = [
     modified: 'Today',
     extension: 'md',
     content:
-      'Neuro OS combines a lightweight Debian 13 Wayland desktop with Liquid Glass styling and zero-idle universal app compatibility.\n\nShortcuts:\n- Alt + Space: Open Spotlight & Calculator\n- Win + B: Open Bench & Health Card\n- Win + V: Open Clipboard History\n- Win + I: Open Settings\n- Win + E: Open Files\n- Win + X: Open Terminal\n- Win + G: Toggle Game Boost',
+      'NEURO OS by HS AI Solutions\nIntelligence That Powers Possibility.\n\nLightweight Debian 13 Wayland desktop with Liquid Glass styling, integrated NEURO AI, NEURO Code IDE, and zero-idle universal app compatibility.\n\nShortcuts:\n- Alt + Space: Open Spotlight, Calculator & NEURO AI Search\n- Win + B: Open Bench & Health Card\n- Win + V: Open Clipboard History\n- Win + I: Open Settings & About\n- Win + E: Open Files\n- Win + X: Open Terminal\n- Win + G: Toggle Game Boost',
   },
   {
     id: 'f-notes',
@@ -689,9 +689,9 @@ export const INITIAL_CLIPBOARD: ClipboardItem[] = [
   },
   {
     id: 'clip-2',
-    text: 'Neuro OS by HS AI Solutions — USB-Only Live Edition',
+    text: 'NEURO OS by HS AI Solutions — Intelligence That Powers Possibility.',
     createdAt: Date.now() - 1000 * 60 * 48,
-    source: 'ISO Builder',
+    source: 'System',
   },
   {
     id: 'clip-3',
@@ -702,7 +702,7 @@ export const INITIAL_CLIPBOARD: ClipboardItem[] = [
 ];
 
 export const DEFAULT_SETTINGS: OsSettings = {
-  isDark: false,
+  isDark: true,
   accent: 'Sapphire',
   glassEnabled: true,
   liteMode: false,
@@ -713,7 +713,7 @@ export const DEFAULT_SETTINGS: OsSettings = {
   dockMagnification: 18,
   dockMargin: 10,
   autoSyncWallpaper: true,
-  wallpaperId: 'neuro-light',
+  wallpaperId: 'neuro-dark',
   lightWallpaperId: 'neuro-light',
   darkWallpaperId: 'neuro-dark',
   hardwareTier: 'ultra',

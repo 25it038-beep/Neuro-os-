@@ -21,13 +21,13 @@ export function WelcomeApp({
   return (
     <div className="h-full overflow-y-auto neuro-scroll p-6 space-y-6">
       <div className="space-y-1.5">
-        <h3 className="text-2xl font-semibold tracking-tight">Welcome to Neuro OS</h3>
+        <h3 className="text-2xl font-semibold tracking-tight">Welcome to NEURO OS</h3>
         <p className="text-xs font-medium text-[var(--neuro-accent)]">
-          by HS AI Solutions · USB-Only Live Edition
+          HS AI Solutions · Intelligence That Powers Possibility.
         </p>
         <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
-          Choose your look and optionally install a curated starter pack. Every compatibility
-          layer sleeps at 0 MB idle RAM until you launch an app.
+          Choose your look, launch NEURO AI or NEURO Code IDE, and optionally install a curated
+          starter pack. Every compatibility layer sleeps at 0 MB idle RAM until you launch an app.
         </p>
       </div>
 
@@ -115,6 +115,13 @@ export function WelcomeApp({
       </section>
 
       <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200/80 dark:border-white/10">
+        <button
+          type="button"
+          onClick={() => onOpenApp('neuro-ai')}
+          className="rounded-lg border border-slate-200 dark:border-white/12 px-3.5 py-2 text-xs font-medium hover:bg-slate-900/5 dark:hover:bg-white/6 transition-colors"
+        >
+          Open NEURO AI
+        </button>
         <button
           type="button"
           onClick={() => onOpenApp('wallpaper')}

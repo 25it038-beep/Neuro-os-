@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Moon, Sun, Zap } from 'lucide-react';
+import { Layers, Lock, Moon, Sun, Zap } from 'lucide-react';
 import type { AppId, HardwareTier, OsSettings } from '../types/os';
 
 interface ControlCenterProps {
@@ -10,6 +10,7 @@ interface ControlCenterProps {
   onUpdateSettings: (patch: Partial<OsSettings>) => void;
   onToggleTheme: () => void;
   onOpenApp: (appId: AppId) => void;
+  onLock: () => void;
 }
 
 const TIERS: HardwareTier[] = ['ultra', 'balanced', 'legacy-gpu', 'feather'];
@@ -22,6 +23,7 @@ export function ControlCenter({
   onUpdateSettings,
   onToggleTheme,
   onOpenApp,
+  onLock,
 }: ControlCenterProps) {
   if (!open) return null;
 
@@ -164,6 +166,18 @@ export function ControlCenter({
             ))}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onLock();
+          }}
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200/80 dark:border-white/10 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-900/5 dark:hover:bg-white/8 transition-colors"
+        >
+          <Lock className="h-3.5 w-3.5" />
+          Lock Desktop
+        </button>
       </div>
     </div>
   );

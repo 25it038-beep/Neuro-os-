@@ -10,6 +10,19 @@ export interface AppMeta {
 }
 
 export const APP_META: Record<AppId, AppMeta> = {
+  'neuro-ai': {
+    id: 'neuro-ai',
+    label: 'NEURO AI Assistant',
+    shortLabel: 'NEURO AI',
+    shortcut: 'Win+A',
+    defaultSize: { width: 760, height: 590 },
+  },
+  'neuro-code': {
+    id: 'neuro-code',
+    label: 'NEURO Code IDE',
+    shortLabel: 'Code IDE',
+    defaultSize: { width: 920, height: 610 },
+  },
   files: {
     id: 'files',
     label: 'Files',
@@ -90,6 +103,8 @@ export const APP_META: Record<AppId, AppMeta> = {
 };
 
 export const DOCK_APPS: AppId[] = [
+  'neuro-ai',
+  'neuro-code',
   'files',
   'store',
   'iso',
@@ -123,6 +138,45 @@ export function NeuroLogoMark({ className = 'w-4 h-4' }: { className?: string })
 export function AppIconArtwork({ appId, className = 'w-full h-full' }: { appId: AppId; className?: string }) {
   const uid = `neuro-${appId}`;
   switch (appId) {
+    case 'neuro-ai':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-bg`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#0B1120" />
+              <stop offset="55%" stopColor="#1D4ED8" />
+              <stop offset="100%" stopColor="#06B6D4" />
+            </linearGradient>
+            <linearGradient id={`${uid}-core`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#E0F2FE" />
+              <stop offset="100%" stopColor="#67E8F9" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="16" fill={`url(#${uid}-bg)`} />
+          <circle cx="32" cy="32" r="17" fill="none" stroke="#FFFFFF" strokeOpacity="0.28" strokeWidth="1.8" />
+          <circle cx="32" cy="32" r="11" fill="none" stroke="#67E8F9" strokeOpacity="0.55" strokeWidth="1.5" strokeDasharray="5 4" />
+          <path
+            d="M32 14l3.6 14.4L50 32l-14.4 3.6L32 50l-3.6-14.4L14 32l14.4-3.6L32 14z"
+            fill={`url(#${uid}-core)`}
+          />
+          <circle cx="32" cy="32" r="3.4" fill="#0B1120" />
+        </svg>
+      );
+    case 'neuro-code':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-bg`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#0F172A" />
+              <stop offset="100%" stopColor="#1E293B" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="16" fill={`url(#${uid}-bg)`} />
+          <rect x="9" y="12" width="46" height="40" rx="8" fill="#020617" stroke="#38BDF8" strokeOpacity="0.4" strokeWidth="1.5" />
+          <path d="M24 25l-7 7 7 7M40 25l7 7-7 7" stroke="#38BDF8" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M34.5 22l-5 20" stroke="#67E8F9" strokeWidth="2.8" strokeLinecap="round" />
+        </svg>
+      );
     case 'files':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
