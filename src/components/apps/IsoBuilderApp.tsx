@@ -32,7 +32,7 @@ interface IsoBuilderAppProps {
   onCopyText: (text: string) => void;
 }
 
-type PreviewTab = 'rebrand' | 'workflow' | 'script' | 'grub' | 'kernel' | 'packages' | 'manifest';
+type PreviewTab = 'main' | 'cli' | 'cargo' | 'workflow' | 'grub' | 'kernel' | 'packages' | 'manifest';
 type BuildMethod = 'cloud' | 'local';
 type AppFilter = 'all' | Exclude<StoreCategory, 'featured'>;
 
@@ -65,7 +65,7 @@ export function IsoBuilderApp({
 }: IsoBuilderAppProps) {
   const [appFilter, setAppFilter] = useState<AppFilter>('all');
   const [buildMethod, setBuildMethod] = useState<BuildMethod>('cloud');
-  const [previewTab, setPreviewTab] = useState<PreviewTab>('rebrand');
+  const [previewTab, setPreviewTab] = useState<PreviewTab>('main');
   const [copied, setCopied] = useState(false);
   const [shaCopied, setShaCopied] = useState(false);
 
@@ -106,12 +106,14 @@ export function IsoBuilderApp({
 
   const activePreview = useMemo(() => {
     switch (previewTab) {
-      case 'rebrand':
-        return artifacts.rebrandScript;
+      case 'main':
+        return artifacts.builderRs;
+      case 'cli':
+        return artifacts.neuroCliRs;
+      case 'cargo':
+        return artifacts.cargoToml;
       case 'workflow':
         return artifacts.workflowYml;
-      case 'script':
-        return artifacts.buildScript;
       case 'grub':
         return artifacts.grubCfg;
       case 'kernel':
@@ -141,12 +143,12 @@ export function IsoBuilderApp({
     onUpdateConfig({ selectedAppIds: [] });
   };
 
-  const handleDownloadRebrandScript = () => {
+  const handleDownloadMainRs = () => {
     triggerDownload(
-      new Blob([artifacts.rebrandScript], { type: 'text/x-shellscript' }),
-      'rebrand-neuro-usb.sh'
+      new Blob([artifacts.builderRs], { type: 'text/rust' }),
+      'main.rs'
     );
-    onNotify('Downloaded rebrand-neuro-usb.sh (zero upstream branding, Rufus-ready)');
+    onNotify('Downloaded Rust neuro-iso-builder (main.rs)');
   };
 
   const handleDownloadWorkflow = () => {
@@ -154,25 +156,29 @@ export function IsoBuilderApp({
       new Blob([artifacts.workflowYml], { type: 'text/yaml' }),
       'build-neuro-usb-iso.yml'
     );
-    onNotify('Downloaded build-neuro-usb-iso.yml for GitHub Actions');
+    onNotify('Downloaded Rust GitHub Actions workflow (.yml)');
   };
 
   const handleDownloadRepoZip = () => {
     const readmeMd = [
-      `# Neuro OS by ${vendor} — USB-Only Live ISO Builder`,
+      `# Neuro OS by ${vendor} — Rust USB-Only Live ISO Builder`,
       ``,
-      `Builds \`${safeIsoName}.iso\` — a real Rufus 4.16 & Ventoy bootable hybrid UEFI/BIOS Live USB ISO with zero upstream branding.`,
+      `Builds \`${safeIsoName}.iso\` using a **zero-dependency pure Rust** crate (\`neuro-rs/\`):`,
+      `- \`neuro-rs/src/main.rs\` — Pure Rust ISO builder (streaming SHA-256, PNG splash generator, branding stripper, ELF patcher, USB-Only Lock, xorriso packer)`,
+      `- \`neuro-rs/src/bin/neuro.rs\` — Native Rust \`neuro\` CLI installed at \`/usr/local/bin/neuro\``,
+      `- \`.github/workflows/build-neuro-usb-iso.yml\` — Compiles, tests, builds, and publishes the bootable ISO to GitHub Releases`,
       ``,
-      `## Option A: Build on Windows (GitHub Cloud, ~5 min)`,
-      `1. Extract this ZIP and upload its contents to a new GitHub repository (keep \`.github/workflows/build-neuro-usb-iso.yml\` in place).`,
-      `2. Open the **Actions** tab → **Build Neuro OS USB-Only ISO** → **Run workflow**.`,
-      `3. Download \`${safeIsoName}.iso\` from your repo's **Releases** page.`,
+      `## Option A: Build on GitHub Actions (~5 min)`,
+      `1. Extract this ZIP and upload its contents to a GitHub repo (keep \`.github/workflows/\` intact).`,
+      `2. Open **Actions** → **Build Neuro OS USB-Only ISO (Rust)** → **Run workflow**.`,
+      `3. Download \`${safeIsoName}.iso\` from **Releases**.`,
       ``,
       `## Option B: Build locally on WSL2 / Ubuntu / Debian`,
       `\`\`\`bash`,
-      `sudo apt-get install -y curl xorriso squashfs-tools python3`,
-      `chmod +x rebrand-neuro-usb.sh`,
-      `sudo ./rebrand-neuro-usb.sh`,
+      `sudo apt-get install -y curl xorriso squashfs-tools`,
+      `cargo test --manifest-path neuro-rs/Cargo.toml`,
+      `cargo build --release --manifest-path neuro-rs/Cargo.toml`,
+      `sudo ./neuro-rs/target/release/neuro-iso-builder --neuro-cli ./neuro-rs/target/release/neuro`,
       `\`\`\``,
       ``,
       `## Flash to USB Only (Rufus 4.16)`,
@@ -183,9 +189,10 @@ export function IsoBuilderApp({
 
     const zipBytes = buildZipArchive([
       { path: 'README.md', content: readmeMd },
-      { path: 'rebrand-neuro-usb.sh', content: artifacts.rebrandScript, executable: true },
+      { path: 'neuro-rs/Cargo.toml', content: artifacts.cargoToml },
+      { path: 'neuro-rs/src/main.rs', content: artifacts.builderRs },
+      { path: 'neuro-rs/src/bin/neuro.rs', content: artifacts.neuroCliRs },
       { path: '.github/workflows/build-neuro-usb-iso.yml', content: artifacts.workflowYml },
-      { path: 'build-neuro-iso.sh', content: artifacts.buildScript, executable: true },
       { path: 'grub.cfg', content: artifacts.grubCfg },
       { path: 'kernel.config', content: artifacts.kernelCfg },
       { path: 'packages.txt', content: artifacts.packagesTxt },
@@ -197,9 +204,9 @@ export function IsoBuilderApp({
     ) as ArrayBuffer;
     triggerDownload(
       new Blob([buffer], { type: 'application/zip' }),
-      `${safeIsoName}-builder-repo.zip`
+      `${safeIsoName}-rust-builder.zip`
     );
-    onNotify(`Downloaded ${safeIsoName}-builder-repo.zip (ready to upload to GitHub or run in WSL2)`);
+    onNotify(`Downloaded ${safeIsoName}-rust-builder.zip (pure Rust crate + workflow)`);
   };
 
   const handleDownloadBuildKit = () => {
@@ -213,7 +220,7 @@ export function IsoBuilderApp({
       new Blob([buffer], { type: 'application/x-iso9660-image' }),
       `${safeIsoName}-build-kit.iso`
     );
-    onNotify(`Downloaded ${safeIsoName}-build-kit.iso (contains all build scripts & configs)`);
+    onNotify(`Downloaded ${safeIsoName}-build-kit.iso (Rust source & config archive)`);
   };
 
   const handleCopyPreview = () => {
@@ -234,10 +241,10 @@ export function IsoBuilderApp({
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200/80 dark:border-white/10">
         <div>
           <h3 className="text-base font-semibold tracking-tight">
-            Neuro OS by {vendor} · USB-Only ISO Builder
+            Neuro OS by {vendor} · Rust USB-Only ISO Builder
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            Debian 13 (Trixie) · {kernel.name} · {selectedApps.length}/{STORE_CATALOG.length} apps · ~{estimate.estimatedIsoGb} GB live image
+            Pure Rust (0 crates) · {kernel.name} · {selectedApps.length}/{STORE_CATALOG.length} apps · ~{estimate.estimatedIsoGb} GB live image
           </p>
         </div>
 
@@ -260,38 +267,37 @@ export function IsoBuilderApp({
           </button>
           <button
             type="button"
-            onClick={handleDownloadRebrandScript}
+            onClick={handleDownloadRepoZip}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--neuro-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition-opacity whitespace-nowrap"
           >
             <FileCode2 className="h-3.5 w-3.5" />
-            rebrand-neuro-usb.sh
+            Rust Builder (.zip)
           </button>
         </div>
       </div>
 
       {/* Main Content */}
       <div className="flex-1 overflow-y-auto neuro-scroll p-5 space-y-6">
-        {/* Neuro OS by HS AI Solutions — USB-Only Live ISO Builder Card */}
+        {/* Rust Builder Hero Card */}
         <section className="rounded-2xl border border-[var(--neuro-accent)]/35 bg-[var(--neuro-accent-soft)] p-4 space-y-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--neuro-accent)]">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              Zero Upstream Branding · All Desktop &amp; Compatibility Features Preserved
+              100% Pure Rust Builder &amp; Native CLI · Zero Python · Zero Bash Remastering
             </div>
             <h4 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
               {safeIsoName}.iso · USB-Only Hybrid UEFI + BIOS
             </h4>
             <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 max-w-3xl">
-              Rebrands boot menus (GRUB2 &amp; ISOLINUX), <code>/etc/os-release</code>, Plymouth
-              splash, desktop launchers, and CLI tools (<code>neuro</code>,{' '}
-              <code>neuro-store</code>, <code>neuro-bench</code>) to{' '}
-              <strong>Neuro OS by {vendor}</strong>, locks out internal disk installers when
-              USB-Only mode is enabled, and repacks a Rufus 4.16 &amp; Ventoy bootable hybrid ISO.
+              Zero-dependency Rust crate (<code>neuro-rs/</code>) with built-in streaming SHA-256,
+              PNG splash writer, word-safe branding stripper, ELF string patcher, USB-Only installer
+              lock, and a compiled native Rust <code>/usr/local/bin/neuro</code> CLI embedded inside
+              the live USB image. Keeps all desktop &amp; compatibility features while replacing all
+              visible upstream branding with <strong>Neuro OS by {vendor}</strong>.
             </p>
             <p className="text-[11.5px] leading-relaxed text-slate-600 dark:text-slate-300">
-              This browser workspace cannot compile or host a 1.85 GB bootable binary directly
-              (no root/squashfs/xorriso access), so use either 1-click option below to build the
-              real <strong>{safeIsoName}.iso</strong>.
+              Note: the underlying Linux kernel and desktop runtime remain Debian 13 (C/Wayland);
+              the entire ISO builder, verifier, rebrander, and <code>neuro</code> CLI are pure Rust.
             </p>
           </div>
 
@@ -302,15 +308,15 @@ export function IsoBuilderApp({
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--neuro-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 transition-opacity whitespace-nowrap shadow-sm"
             >
               <Download className="h-3.5 w-3.5" />
-              Download Complete Builder (.zip)
+              Download Rust Builder (.zip)
             </button>
             <button
               type="button"
-              onClick={handleDownloadRebrandScript}
+              onClick={handleDownloadMainRs}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300/80 dark:border-white/20 bg-white/80 dark:bg-slate-900/70 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white hover:bg-white dark:hover:bg-slate-900 transition-colors whitespace-nowrap"
             >
               <FileCode2 className="h-3.5 w-3.5" />
-              rebrand-neuro-usb.sh
+              src/main.rs
             </button>
             <button
               type="button"
@@ -335,7 +341,7 @@ export function IsoBuilderApp({
                 }`}
               >
                 <Cloud className="h-3.5 w-3.5" />
-                Option A: Build on Windows (GitHub Cloud)
+                Option A: Build on GitHub Actions (Rust)
               </button>
               <button
                 type="button"
@@ -347,7 +353,7 @@ export function IsoBuilderApp({
                 }`}
               >
                 <Terminal className="h-3.5 w-3.5" />
-                Option B: Local WSL2 / Ubuntu
+                Option B: Local Cargo Build (WSL2 / Linux)
               </button>
             </div>
 
@@ -355,38 +361,35 @@ export function IsoBuilderApp({
               {buildMethod === 'cloud' ? (
                 <div className="rounded-xl bg-white/75 dark:bg-slate-900/65 p-3.5 text-xs space-y-1.5 border border-slate-200/70 dark:border-white/10">
                   <div className="font-semibold text-slate-900 dark:text-white">
-                    No Linux PC Needed (~5 min cloud build)
+                    No Local Rust Needed (~5 min cloud build)
                   </div>
                   <ol className="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-300 leading-relaxed">
                     <li>
-                      Click <strong>Download Complete Builder (.zip)</strong>, unzip, and upload the
-                      folder to a new GitHub repo (keeps <code>.github/workflows/</code> intact).
+                      Push this repo to GitHub (or upload <strong>Rust Builder .zip</strong>).
                     </li>
                     <li>
                       Open <strong>Actions</strong> &rarr;{' '}
-                      <strong>Build Neuro OS USB-Only ISO</strong> &rarr; click{' '}
+                      <strong>Build Neuro OS USB-Only ISO (Rust)</strong> &rarr;{' '}
                       <strong>Run workflow</strong>.
                     </li>
                     <li>
-                      Download your bootable <strong>{safeIsoName}.iso</strong> directly from your
-                      repo&apos;s <strong>Releases</strong> page.
+                      Runs <code>cargo test</code>, builds release binaries, packs the ISO, and
+                      uploads <strong>{safeIsoName}.iso</strong> to <strong>Releases</strong>.
                     </li>
                   </ol>
                 </div>
               ) : (
                 <div className="rounded-xl bg-white/75 dark:bg-slate-900/65 p-3.5 text-xs space-y-2 border border-slate-200/70 dark:border-white/10">
                   <div className="font-semibold text-slate-900 dark:text-white">
-                    Run in Ubuntu, Debian, or Windows WSL2
+                    Compile &amp; Run with Cargo (Ubuntu / Debian / WSL2)
                   </div>
                   <pre className="rounded-lg bg-[#0d1321] p-2.5 font-mono-tabular text-[10.5px] leading-relaxed text-slate-100 overflow-x-auto">
-{`sudo apt-get install -y curl xorriso squashfs-tools python3
-chmod +x rebrand-neuro-usb.sh
-sudo ./rebrand-neuro-usb.sh`}
+{`sudo apt-get install -y curl xorriso squashfs-tools
+cargo test --manifest-path neuro-rs/Cargo.toml
+cargo build --release --manifest-path neuro-rs/Cargo.toml
+sudo ./neuro-rs/target/release/neuro-iso-builder \\
+  --neuro-cli ./neuro-rs/target/release/neuro`}
                   </pre>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Outputs <code>{safeIsoName}.iso</code> and <code>.sha256</code> in the current
-                    folder.
-                  </p>
                 </div>
               )}
 
@@ -400,13 +403,12 @@ sudo ./rebrand-neuro-usb.sh`}
                     Select your 64 GB USB drive and the built <strong>{safeIsoName}.iso</strong>.
                   </li>
                   <li>
-                    Click <strong>START</strong> using <strong>ISO Image mode</strong> (or drop the
-                    ISO onto a Ventoy USB).
+                    Click <strong>START</strong> using <strong>ISO Image mode</strong> (or drop onto
+                    a Ventoy USB).
                   </li>
                   <li>
                     Boot from USB and choose <strong>Live USB (RAM / Read-Only)</strong> or{' '}
-                    <strong>Persistent</strong> (requires an ext4 partition labeled{' '}
-                    <code>persistence</code>).
+                    <strong>Persistent</strong> (ext4 partition labeled <code>persistence</code>).
                   </li>
                 </ol>
               </div>
@@ -415,7 +417,7 @@ sudo ./rebrand-neuro-usb.sh`}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/60 dark:bg-slate-900/50 px-3.5 py-2 text-[11px] border border-slate-200/70 dark:border-white/10">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  Upstream runtime base ({UPSTREAM_BASE_ISO_VERSION}) SHA-256:
+                  Runtime base ({UPSTREAM_BASE_ISO_VERSION}) SHA-256:
                 </span>
                 <code className="font-mono-tabular text-slate-600 dark:text-slate-300 truncate max-w-[300px] sm:max-w-none">
                   {UPSTREAM_BASE_ISO_SHA256}
@@ -711,9 +713,10 @@ sudo ./rebrand-neuro-usb.sh`}
             <div className="flex items-center gap-1 overflow-x-auto">
               {(
                 [
-                  { id: 'rebrand', label: 'rebrand-neuro-usb.sh' },
+                  { id: 'main', label: 'neuro-rs/src/main.rs' },
+                  { id: 'cli', label: 'src/bin/neuro.rs' },
+                  { id: 'cargo', label: 'Cargo.toml' },
                   { id: 'workflow', label: 'build-neuro-usb-iso.yml' },
-                  { id: 'script', label: 'build-neuro-iso.sh' },
                   { id: 'grub', label: 'grub.cfg' },
                   { id: 'kernel', label: 'kernel.config' },
                   { id: 'packages', label: 'packages.txt' },

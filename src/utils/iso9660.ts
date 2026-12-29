@@ -1,4 +1,5 @@
 import type { CatalogItem, IsoConfig, KernelProfile } from '../types/os';
+import { generateRustBuilderArtifacts } from './rustBuilder';
 
 export interface IsoFileEntry {
   isoName: string; // Uppercase 8.3 ISO-9660 identifier without ";1"
@@ -300,6 +301,9 @@ export const UPSTREAM_BASE_ISO_VERSION = '1.2.6';
 
 export interface IsoArtifacts {
   files: IsoFileEntry[];
+  cargoToml: string;
+  builderRs: string;
+  neuroCliRs: string;
   rebrandScript: string;
   workflowYml: string;
   buildScript: string;
@@ -320,6 +324,16 @@ export function generateIsoArtifacts(
   const isoName = (config.isoName || 'neuro-os-hs-ai-usb-amd64').trim().replace(/[^a-zA-Z0-9._-]/g, '-') || 'neuro-os-hs-ai-usb-amd64';
   const usbOnly = config.usbOnly !== false;
   const volId = isoName.toUpperCase().replace(/[^A-Z0-9_]/g, '_').slice(0, 32) || 'NEURO_OS_HS_AI';
+
+  const rustArtifacts = generateRustBuilderArtifacts(
+    config,
+    kernel,
+    selectedApps,
+    version,
+    UPSTREAM_BASE_ISO_URL,
+    UPSTREAM_BASE_ISO_SHA256,
+    UPSTREAM_BASE_ISO_VERSION
+  );
 
   const flatpaks = selectedApps.filter((a) => a.kind === 'flatpak').map((a) => a.id);
   const webapps = selectedApps.filter((a) => a.kind === 'webapp');
@@ -444,7 +458,8 @@ export function generateIsoArtifacts(
     `#   sudo ./rebrand-neuro-usb.sh`,
     `#`,
     `# Optional: pass a pre-downloaded base ISO with --input /path/to/base.iso`,
-    `set -euo pipefail`,
+    `set -Eeuo pipefail`,
+    `trap 'echo "ERROR: rebrand-neuro-usb.sh failed at line $LINENO: $BASH_COMMAND" >&2' ERR`,
     ``,
     `VENDOR="${vendor}"`,
     `OS_NAME="Neuro OS"`,
@@ -504,6 +519,7 @@ export function generateIsoArtifacts(
     `mkdir -p "$BINARY_DIR"`,
     `xorriso -osirrox on -indev "$SRC_ISO" -extract / "$BINARY_DIR" >/dev/null`,
     `chmod -R u+w "$BINARY_DIR"`,
+    `rm -f "$SRC_ISO"`,
     ``,
     `echo "=== [3/7] Unpacking live filesystem.squashfs ==="`,
     `unsquashfs -no-progress -d "$SQUASH_DIR" "$BINARY_DIR/live/filesystem.squashfs"`,
@@ -808,6 +824,7 @@ export function generateIsoArtifacts(
     `mksquashfs "$SQUASH_DIR" "$BINARY_DIR/live/filesystem.squashfs" \\`,
     `  -comp zstd -Xcompression-level 16 -b 1M \\`,
     `  -noappend -processors "$(nproc)"`,
+    `rm -rf "$SQUASH_DIR"`,
     `(cd "$BINARY_DIR" && find . -type f ! -name sha256sum.txt ! -name boot.cat ! -path './isolinux/isolinux.bin' -print0 | xargs -0 sha256sum > sha256sum.txt)`,
     ``,
     `echo "=== [7/7] Packing Rufus/Ventoy-bootable hybrid UEFI+BIOS ISO ==="`,
@@ -822,8 +839,6 @@ export function generateIsoArtifacts(
     `  -isohybrid-mbr "$ISOHDPFX" \\`,
     `  -partition_cyl_align off \\`,
     `  -partition_offset 16 \\`,
-    `  --mbr-force-bootable \\`,
-    `  -iso_mbr_part_type 0x00 \\`,
     `  -c isolinux/boot.cat \\`,
     `  -b isolinux/isolinux.bin \\`,
     `  -no-emul-boot -boot-load-size 4 -boot-info-table \\`,
@@ -832,8 +847,11 @@ export function generateIsoArtifacts(
     `  -no-emul-boot -isohybrid-gpt-basdat -isohybrid-apm-hfsplus \\`,
     `  -o "$FINAL_ISO" \\`,
     `  "$BINARY_DIR"`,
+    `rm -rf "$BINARY_DIR" "$ISOHDPFX"`,
     ``,
+    `chmod 0644 "$FINAL_ISO"`,
     `sha256sum "$FINAL_ISO" | tee "$FINAL_ISO.sha256"`,
+    `chmod 0644 "$FINAL_ISO.sha256"`,
     `ls -lh "$FINAL_ISO"`,
     `echo "SUCCESS: Bootable USB-Only ISO built at $FINAL_ISO"`,
     `echo "Flash directly with Rufus 4.16 (ISO Image mode) or Ventoy."`,
@@ -859,7 +877,13 @@ export function generateIsoArtifacts(
     `    timeout-minutes: 45`,
     `    steps:`,
     `      - name: Checkout repository`,
-    `        uses: actions/checkout@v4`,
+    `        uses: actions/checkout@v7`,
+    ``,
+    `      - name: Free runner disk space for ISO remastering`,
+    `        run: |`,
+    `          df -h`,
+    `          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true`,
+    `          df -h`,
     ``,
     `      - name: Install ISO remastering tools`,
     `        run: |`,
@@ -868,19 +892,27 @@ export function generateIsoArtifacts(
     ``,
     `      - name: Build Neuro OS by ${vendor} USB-Only ISO`,
     `        run: |`,
+    `          mkdir -p "$GITHUB_WORKSPACE/out"`,
     `          chmod +x rebrand-neuro-usb.sh`,
     `          sudo ./rebrand-neuro-usb.sh --work-dir "$RUNNER_TEMP/neuro-build" --out-dir "$GITHUB_WORKSPACE/out"`,
+    `          sudo chmod 0644 "$GITHUB_WORKSPACE/out/"*`,
     `          ls -lh out/`,
     ``,
-    `      - name: Verify ISO is hybrid-bootable`,
+    `      - name: Verify ISO is hybrid-bootable and under 2 GiB release limit`,
     `        run: |`,
     `          ISO="out/${isoName}.iso"`,
     `          test -f "$ISO"`,
+    `          BYTES=$(stat -c%s "$ISO")`,
+    `          echo "ISO size: $BYTES bytes (GitHub Release asset limit: 2147483648 bytes)"`,
+    `          if [ "$BYTES" -ge 2147483648 ]; then`,
+    `            echo "ERROR: ISO exceeds GitHub's 2 GiB Release asset limit." >&2`,
+    `            exit 1`,
+    `          fi`,
     `          xorriso -indev "$ISO" -report_el_torito plain`,
     `          xorriso -indev "$ISO" -report_system_area plain`,
     ``,
     `      - name: Publish GitHub Release with direct ISO download`,
-    `        uses: softprops/action-gh-release@v2`,
+    `        uses: softprops/action-gh-release@v3`,
     `        with:`,
     `          tag_name: \${{ github.event.inputs.release_tag || 'v${version}-usb' }}`,
     `          name: Neuro OS by ${vendor} (USB-Only Live ISO)`,
@@ -1018,14 +1050,27 @@ export function generateIsoArtifacts(
 
   const files: IsoFileEntry[] = [
     { isoName: 'README.TXT', displayName: 'README.TXT', content: readmeTxt },
-    { isoName: 'REBRAND.SH', displayName: 'rebrand-neuro-usb.sh', content: rebrandScript },
-    { isoName: 'WORKFLOW.YML', displayName: 'build-neuro-usb-iso.yml', content: workflowYml },
-    { isoName: 'BUILD.SH', displayName: 'build-neuro-iso.sh', content: buildScript },
+    { isoName: 'CARGO.TOM', displayName: 'neuro-rs/Cargo.toml', content: rustArtifacts.cargoToml },
+    { isoName: 'MAIN.RS', displayName: 'neuro-rs/src/main.rs', content: rustArtifacts.builderRs },
+    { isoName: 'NEURO.RS', displayName: 'neuro-rs/src/bin/neuro.rs', content: rustArtifacts.neuroCliRs },
+    { isoName: 'WORKFLOW.YML', displayName: 'build-neuro-usb-iso.yml', content: rustArtifacts.workflowYml },
     { isoName: 'KERNEL.CFG', displayName: 'kernel.config', content: kernelCfg },
     { isoName: 'GRUB.CFG', displayName: 'grub.cfg', content: grubCfg },
     { isoName: 'PACKAGES.TXT', displayName: 'packages.txt', content: packagesTxt },
     { isoName: 'MANIFEST.JSO', displayName: 'manifest.json', content: manifestJson },
   ];
 
-  return { files, rebrandScript, workflowYml, buildScript, grubCfg, kernelCfg, packagesTxt, manifestJson };
+  return {
+    files,
+    cargoToml: rustArtifacts.cargoToml,
+    builderRs: rustArtifacts.builderRs,
+    neuroCliRs: rustArtifacts.neuroCliRs,
+    rebrandScript,
+    workflowYml: rustArtifacts.workflowYml,
+    buildScript,
+    grubCfg,
+    kernelCfg,
+    packagesTxt,
+    manifestJson,
+  };
 }

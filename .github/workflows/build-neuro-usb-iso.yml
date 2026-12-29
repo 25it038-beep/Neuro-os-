@@ -17,7 +17,15 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Free runner disk space for ISO remastering
+        run: |
+          echo "Disk space before cleanup:"
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          echo "Disk space after cleanup:"
+          df -h
 
       - name: Install ISO remastering tools
         run: |
@@ -26,19 +34,27 @@ jobs:
 
       - name: Build Neuro OS by HS AI Solutions USB-Only ISO
         run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
           chmod +x rebrand-neuro-usb.sh
           sudo ./rebrand-neuro-usb.sh --work-dir "$RUNNER_TEMP/neuro-build" --out-dir "$GITHUB_WORKSPACE/out"
-          ls -lh out/
+          sudo chmod 0644 "$GITHUB_WORKSPACE/out/"*
+          ls -lh "$GITHUB_WORKSPACE/out/"
 
-      - name: Verify ISO is hybrid-bootable
+      - name: Verify ISO is hybrid-bootable and under 2 GiB release limit
         run: |
           ISO="out/neuro-os-hs-ai-usb-amd64.iso"
           test -f "$ISO"
+          BYTES=$(stat -c%s "$ISO")
+          echo "ISO size: $BYTES bytes (GitHub Release asset limit: 2147483648 bytes)"
+          if [ "$BYTES" -ge 2147483648 ]; then
+            echo "ERROR: ISO exceeds GitHub's 2 GiB Release asset limit." >&2
+            exit 1
+          fi
           xorriso -indev "$ISO" -report_el_torito plain
           xorriso -indev "$ISO" -report_system_area plain
 
       - name: Publish GitHub Release with direct ISO download
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.inputs.release_tag || 'v1.2.4-usb' }}
           name: Neuro OS by HS AI Solutions (USB-Only Live ISO)

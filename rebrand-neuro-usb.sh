@@ -14,7 +14,8 @@
 #   sudo ./rebrand-neuro-usb.sh
 #
 # Optional: pass a pre-downloaded base ISO with --input /path/to/base.iso
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "ERROR: rebrand-neuro-usb.sh failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 VENDOR="HS AI Solutions"
 OS_NAME="Neuro OS"
@@ -74,6 +75,7 @@ dd if="$SRC_ISO" bs=1 count=432 of="$ISOHDPFX" status=none
 mkdir -p "$BINARY_DIR"
 xorriso -osirrox on -indev "$SRC_ISO" -extract / "$BINARY_DIR" >/dev/null
 chmod -R u+w "$BINARY_DIR"
+rm -f "$SRC_ISO"
 
 echo "=== [3/7] Unpacking live filesystem.squashfs ==="
 unsquashfs -no-progress -d "$SQUASH_DIR" "$BINARY_DIR/live/filesystem.squashfs"
@@ -436,6 +438,7 @@ rm -f "$BINARY_DIR/live/filesystem.squashfs"
 mksquashfs "$SQUASH_DIR" "$BINARY_DIR/live/filesystem.squashfs" \
   -comp zstd -Xcompression-level 16 -b 1M \
   -noappend -processors "$(nproc)"
+rm -rf "$SQUASH_DIR"
 (cd "$BINARY_DIR" && find . -type f ! -name sha256sum.txt ! -name boot.cat ! -path './isolinux/isolinux.bin' -print0 | xargs -0 sha256sum > sha256sum.txt)
 
 echo "=== [7/7] Packing Rufus/Ventoy-bootable hybrid UEFI+BIOS ISO ==="
@@ -450,8 +453,6 @@ xorriso -as mkisofs \
   -isohybrid-mbr "$ISOHDPFX" \
   -partition_cyl_align off \
   -partition_offset 16 \
-  --mbr-force-bootable \
-  -iso_mbr_part_type 0x00 \
   -c isolinux/boot.cat \
   -b isolinux/isolinux.bin \
   -no-emul-boot -boot-load-size 4 -boot-info-table \
@@ -460,8 +461,11 @@ xorriso -as mkisofs \
   -no-emul-boot -isohybrid-gpt-basdat -isohybrid-apm-hfsplus \
   -o "$FINAL_ISO" \
   "$BINARY_DIR"
+rm -rf "$BINARY_DIR" "$ISOHDPFX"
 
+chmod 0644 "$FINAL_ISO"
 sha256sum "$FINAL_ISO" | tee "$FINAL_ISO.sha256"
+chmod 0644 "$FINAL_ISO.sha256"
 ls -lh "$FINAL_ISO"
 echo "SUCCESS: Bootable USB-Only ISO built at $FINAL_ISO"
 echo "Flash directly with Rufus 4.16 (ISO Image mode) or Ventoy."
