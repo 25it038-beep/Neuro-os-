@@ -81,7 +81,9 @@ echo "=== [3/7] Unpacking live filesystem.squashfs ==="
 unsquashfs -no-progress -d "$SQUASH_DIR" "$BINARY_DIR/live/filesystem.squashfs"
 
 echo "=== [4/7] Removing upstream branding & applying Neuro OS by $VENDOR ==="
-cat > "$SQUASH_DIR/etc/os-release" <<EOF
+mkdir -p "$SQUASH_DIR/usr/lib" "$SQUASH_DIR/etc"
+rm -f "$SQUASH_DIR/etc/os-release" "$SQUASH_DIR/usr/lib/os-release"
+cat > "$SQUASH_DIR/usr/lib/os-release" <<EOF
 NAME="$OS_NAME"
 PRETTY_NAME="$PRETTY_NAME"
 VERSION_ID="$OS_VERSION"
@@ -92,8 +94,9 @@ ID_LIKE=debian
 VENDOR="$VENDOR"
 ANSI_COLOR="38;2;43;138;218"
 EOF
-cp -f "$SQUASH_DIR/etc/os-release" "$SQUASH_DIR/usr/lib/os-release"
+ln -sf ../usr/lib/os-release "$SQUASH_DIR/etc/os-release"
 
+rm -f "$SQUASH_DIR/etc/lsb-release"
 cat > "$SQUASH_DIR/etc/lsb-release" <<EOF
 DISTRIB_ID=NeuroOS
 DISTRIB_RELEASE=$OS_VERSION

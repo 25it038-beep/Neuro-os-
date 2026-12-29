@@ -764,8 +764,11 @@ ID_LIKE=debian\\n\\
 VENDOR=\\"{VENDOR}\\"\\n\\
 ANSI_COLOR=\\"38;2;43;138;218\\"\\n"
     );
-    write_text(&squash_dir.join("etc/os-release"), &os_release)?;
+    let _ = fs::remove_file(squash_dir.join("etc/os-release"));
+    let _ = fs::remove_file(squash_dir.join("usr/lib/os-release"));
     write_text(&squash_dir.join("usr/lib/os-release"), &os_release)?;
+    make_symlink("../usr/lib/os-release", &squash_dir.join("etc/os-release"));
+    let _ = fs::remove_file(squash_dir.join("etc/lsb-release"));
     write_text(
         &squash_dir.join("etc/lsb-release"),
         &format!(
