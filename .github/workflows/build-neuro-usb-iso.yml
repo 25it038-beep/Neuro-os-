@@ -1,0 +1,50 @@
+name: Build Neuro OS USB-Only ISO (HS AI Solutions)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish ISO under'
+        required: false
+        default: 'v1.2.4-usb'
+
+permissions:
+  contents: write
+
+jobs:
+  build-usb-iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ISO remastering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl xorriso squashfs-tools python3
+
+      - name: Build Neuro OS by HS AI Solutions USB-Only ISO
+        run: |
+          chmod +x rebrand-neuro-usb.sh
+          sudo ./rebrand-neuro-usb.sh --work-dir "$RUNNER_TEMP/neuro-build" --out-dir "$GITHUB_WORKSPACE/out"
+          ls -lh out/
+
+      - name: Verify ISO is hybrid-bootable
+        run: |
+          ISO="out/neuro-os-hs-ai-usb-amd64.iso"
+          test -f "$ISO"
+          xorriso -indev "$ISO" -report_el_torito plain
+          xorriso -indev "$ISO" -report_system_area plain
+
+      - name: Publish GitHub Release with direct ISO download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag || 'v1.2.4-usb' }}
+          name: Neuro OS by HS AI Solutions (USB-Only Live ISO)
+          body: |
+            Bootable UEFI + Legacy BIOS hybrid Live USB ISO for **Neuro OS by HS AI Solutions**.
+            Zero upstream branding, USB-only live mode with installer launchers locked, and Rufus 4.16 / Ventoy ready.
+          files: |
+            out/neuro-os-hs-ai-usb-amd64.iso
+            out/neuro-os-hs-ai-usb-amd64.iso.sha256
